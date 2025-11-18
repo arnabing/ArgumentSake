@@ -1,0 +1,101 @@
+// Prisma schema for ArgumentsSake
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("POSTGRES_PRISMA_URL")
+  directUrl = env("POSTGRES_URL_NON_POOLING")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cases     Case[]
+  sessions  Session[]
+
+  @@index([clerkId])
+}
+
+model Case {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  description String?  @db.Text
+  context     String?  @db.Text // Pre-session context
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions    Session[]
+  documents   Document[]
+
+  @@index([userId])
+}
+
+model Document {
+  id        String   @id @default(cuid())
+  caseId    String
+  fileName  String
+  blobUrl   String   // Vercel Blob Storage URL
+  fileSize  Int
+  mimeType  String
+  uploadedAt DateTime @default(now())
+
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+}
+
+model Session {
+  id          String        @id @default(cuid())
+  userId      String
+  caseId      String?
+  status      SessionStatus @default(ACTIVE)
+  startedAt   DateTime      @default(now())
+  endedAt     DateTime?
+  duration    Int?          // Duration in seconds
+  transcript  String?       @db.Text
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  case            Case?             @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  counterArguments CounterArgument[]
+
+  @@index([userId])
+  @@index([caseId])
+  @@index([status])
+}
+
+model CounterArgument {
+  id         String            @id @default(cuid())
+  sessionId  String
+  priority   ArgumentPriority
+  content    String            @db.Text
+  timestamp  DateTime          @default(now())
+  isSaved    Boolean           @default(false)
+  orderIndex Int               // Order within session
+
+  session    Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([priority])
+}
+
+enum SessionStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ArgumentPriority {
+  URGENT
+  NOTE
+  QUESTION
+}
